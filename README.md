@@ -33,6 +33,7 @@ by **[FGSeRaser](https://github.com/FGSeRaser)**
 | 🔗 | **Paste or share** | Paste a playlist link – or tap **Share → PlaylistLoader** in the YouTube app |
 | 🎵 | **MP3 or video** | Audio only (MP3) or video (MP4, 720p / 1080p) |
 | 📚 | **Book detection** | Finds multi-part titles and groups them: one folder per book |
+| ⧉ | **Duplicate detection** | Episodes/audio plays uploaded twice are marked and downloaded only once |
 | 🔢 | **Clean numbering** | Files are named `01 - …`, `02 - …` so they always sort right |
 | 🎧 | **Audiobook tags** | Album = book, track number = episode, cover from the thumbnail |
 | ✋ | **Your control** | Tick what you want, rename folders, move a video to another book – your changes are kept |

@@ -33,6 +33,7 @@ von **[FGSeRaser](https://github.com/FGSeRaser)**
 | 🔗 | **Einfügen oder Teilen** | Playlist-Link einfügen – oder in der YouTube-App **Teilen → PlaylistLoader** |
 | 🎵 | **MP3 oder Video** | Nur Ton (MP3) oder Video (MP4, 720p / 1080p) |
 | 📚 | **Bücher-Erkennung** | Findet Titel mit mehreren Folgen und gruppiert sie: ein Ordner pro Buch |
+| ⧉ | **Doppelte erkennen** | Zweimal hochgeladene Folgen/Hörspiele werden markiert und nur einmal geladen |
 | 🔢 | **Saubere Nummern** | Dateien heißen `01 - …`, `02 - …` und sind immer richtig sortiert |
 | 🎧 | **Hörbuch-Infos** | Album = Buch, Titelnummer = Folge, Cover vom Vorschaubild |
 | ✋ | **Du entscheidest** | Auswählen was du willst, Ordner umbenennen, Video in ein anderes Buch schieben – deine Änderungen bleiben |

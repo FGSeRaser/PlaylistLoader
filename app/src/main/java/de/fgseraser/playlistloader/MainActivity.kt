@@ -326,6 +326,12 @@ private fun Laden(geteilt: String) {
                     Wert(tr("Erkannte Bücher/Reihen", "Detected books/series"), "${reihen.size} (${reihen.sumOf { it.second.size }} " + tr("Folgen", "episodes") + ")", Farbe.Feuer)
                     Wert(tr("Einzelne Videos", "Single videos"), "${einzelne.size}")
                     Wert(tr("Neu (noch nicht als ${format.name} geladen)", "New (not yet downloaded as ${format.name})"), "$neu", Farbe.Gruen)
+                    val doppelt = Auswahl.doppelte
+                    if (doppelt > 0) {
+                        Wert("⧉ " + tr("Doppelte (abgewählt)", "Duplicates (unticked)"), "$doppelt", Farbe.Feuer)
+                        Klein(tr("Gleiches Buch + gleiche Folge oder gleicher Titel kommt mehrmals vor – nur das erste wird geladen. Anhaken, wenn du doch beide willst.",
+                            "Same book + episode or same title appears more than once – only the first is downloaded. Tick it if you want both."))
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FlacherKnopf(tr("Alle", "All"), Modifier.weight(1f)) { Auswahl.alle(true) }
                         FlacherKnopf(tr("Keine", "None"), Modifier.weight(1f)) { Auswahl.alle(false) }
@@ -348,13 +354,15 @@ private fun Laden(geteilt: String) {
                 val auf = reihe in offen || filter.isNotEmpty()
                 val an = folgen.count { it.an }
                 val schonDa = folgen.count { Geladen.hat(format, it.video.id) }
+                val doppeltHier = folgen.count { it.doppelt }
                 Karte {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = an == folgen.size, onCheckedChange = { c -> folgen.forEach { e -> Auswahl.aendere(e.video.id) { it.copy(an = c) } } },
                             colors = CheckboxDefaults.colors(checkedColor = Farbe.Eis))
                         Column(Modifier.weight(1f).clickableOhneWelle { offen = if (reihe in offen) offen - reihe else offen + reihe }) {
                             Text("📁 $reihe", fontWeight = FontWeight.Bold, color = Farbe.EisHell, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Klein("${folgen.size} " + tr("Folgen", "episodes") + " · $an " + tr("ausgewählt", "selected") + if (schonDa > 0) " · ✓ $schonDa" else "")
+                            Klein("${folgen.size} " + tr("Folgen", "episodes") + " · $an " + tr("ausgewählt", "selected") + (if (schonDa > 0) " · ✓ $schonDa" else "") +
+                                if (doppeltHier > 0) " · ⧉ $doppeltHier " + tr("doppelt", "duplicate") else "")
                         }
                         TextButton(onClick = { umbenennen = reihe }) { Text("✏️") }
                         TextButton(onClick = { offen = if (reihe in offen) offen - reihe else offen + reihe }) { Text(if (auf) "▲" else "▼") }
@@ -437,6 +445,7 @@ private fun Zeile(e: Eintrag, format: Format, antippen: () -> Unit) {
         if (e.folge != null) Text(e.folge.toString().padStart(2, '0'), color = Farbe.Feuer, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.width(34.dp))
         Text(e.video.titel, color = if (schonDa) Farbe.Grau else Farbe.Text, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).clickableOhneWelle(antippen).padding(vertical = 6.dp))
+        if (e.doppelt) Text("⧉ " + tr("doppelt", "dup."), color = Farbe.Feuer, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
         if (schonDa) Text("✓", color = Farbe.Gruen, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
     }
 }

@@ -7,7 +7,7 @@
 - 🔁 **Automatischer zweiter Durchgang** – was nur kurz schiefging, lädt die App am Ende von selbst nochmal
 - ⏸ **YouTube bremst?** Die App macht automatisch Pause und lädt danach langsamer weiter
 - 🇩🇪 **Fehler auf Deutsch erklärt** – mit „🔎 Alle Fehler ansehen“ und 📋 Kopieren
-- 🔂 Doppelte Videos in der Playlist werden nur einmal geladen
+- ⧉ **Doppelte Hörspiele werden erkannt** – gleiches Buch + gleiche Folge oder gleicher Titel (auch mit „HD“, „Neu“, „Reupload“ …): nur das erste wird geladen, die anderen sind markiert und abgewählt
 
 ### Neu in 2.0
 - 🎧 **Eingebauter Hörbuch-Player** – merkt sich in jedem Buch die Stelle, ±30 s, Tempo 0,8×–2×, Stille überspringen, Steuerung auf Sperrbildschirm und über Bluetooth
