@@ -159,6 +159,7 @@ private fun Hauptfenster(geteilt: String) {
         }
     }
     UpdateDialog(automatisch = true)
+    LoeschAnfrage()
 }
 
 @Composable

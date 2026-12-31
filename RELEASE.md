@@ -1,6 +1,9 @@
-## 📥 PlaylistLoader 2.1 – Hörbuch-Player & zuverlässigere Downloads
+## 📥 PlaylistLoader 2.2 – aus vielen Teilen wird EIN Hörbuch
 
 **Download:** `PlaylistLoader.apk` unten bei *Assets* → aufs Handy → installieren. Danach meldet sich die App bei neuen Versionen von selbst.
+
+### Neu in 2.2
+- 🧩 **Teile zusammenfügen** – unter 🎧 Hören ein Buch öffnen → „Alle Teile zu EINER Datei machen“: aus z. B. 17 Teilen wird eine MP3, ohne Qualitätsverlust, mit einem **Kapitel pro Teil** und Cover. Deine Hör-Stelle wandert mit, die Einzelteile kannst du danach löschen lassen.
 
 ### Neu in 2.1
 - 🧩 **JavaScript-Laufzeit eingebaut (QuickJS)** – YouTube verlangt sie inzwischen, ohne sie scheitern manche Videos mit „403“
@@ -23,6 +26,6 @@
 - 🎵 MP3 oder 🎬 Video · 🎨 7 Designs · 🇩🇪 Deutsch / 🇬🇧 English
 
 ---
-**English:** 2.1 bundles a JavaScript runtime (QuickJS) that YouTube now requires, retries failed downloads automatically, pauses when YouTube throttles and explains errors. Version 2.0 added a built-in audiobook player (remembers your spot, speed, sleep timer), a library with stats, "My playlists" with one-tap new-video sync, up to 4 parallel downloads and optional volume normalization.
+**English:** 2.2 merges all parts of a book into ONE MP3 with chapters (lossless). 2.1 bundles a JavaScript runtime (QuickJS) that YouTube now requires, retries failed downloads automatically, pauses when YouTube throttles and explains errors. Version 2.0 added a built-in audiobook player (remembers your spot, speed, sleep timer), a library with stats, "My playlists" with one-tap new-video sync, up to 4 parallel downloads and optional volume normalization.
 
 Von / by **[FGSeRaser](https://github.com/FGSeRaser)**

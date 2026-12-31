@@ -25,6 +25,7 @@ von **[FGSeRaser](https://github.com/FGSeRaser)**
 | | Funktion | Was passiert |
 |---|---|---|
 | 🎧 | **Hörbuch-Player** | Merkt sich in jedem Buch die Stelle, ±30 s, Tempo 0,8×–2×, Stille überspringen, Steuerung auf Sperrbildschirm & Bluetooth |
+| 🧩 | **Zu einer Datei zusammenfügen** | Aus 17 Teilen wird EINE MP3 – verlustfrei, ein Kapitel pro Teil, mit Cover, Hör-Stelle bleibt |
 | 🌙 | **Schlaf-Timer** | 15 / 30 / 45 / 60 min, wird sanft leiser – oder Stopp am Ende der Folge |
 | 📊 | **Bibliothek & Statistik** | Jedes Buch mit Cover und Fortschrittsbalken, gehörte Folgen bekommen ein ✅, gesamte Hörzeit |
 | 📌 | **Meine Playlists** | Merkt sich deine Playlists – ein Tipp auf 🔄 lädt nur die **neuen** Videos, schon einsortiert |

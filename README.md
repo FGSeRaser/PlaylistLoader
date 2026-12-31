@@ -25,6 +25,7 @@ by **[FGSeRaser](https://github.com/FGSeRaser)**
 | | Feature | What it does |
 |---|---|---|
 | 🎧 | **Audiobook player** | Remembers your spot in every book, ±30 s, speed 0.8×–2×, skip silence, lock screen & Bluetooth controls |
+| 🧩 | **Merge into one file** | 17 parts become ONE MP3 – lossless, one chapter per part, with cover, position kept |
 | 🌙 | **Sleep timer** | 15 / 30 / 45 / 60 min with a gentle fade-out – or stop at the end of the episode |
 | 📊 | **Library & stats** | Every book with cover and progress bar, episodes you've heard get a ✅, total listening time |
 | 📌 | **My playlists** | Remembers your playlists – one tap 🔄 downloads only the **new** videos, already sorted |

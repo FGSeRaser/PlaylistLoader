@@ -17,7 +17,7 @@ android {
         minSdk = 29          // MediaStore-Ordner ohne Speicher-Berechtigung
         targetSdk = 35
         versionCode = (System.getenv("BUILD_NUMBER") ?: "1").toInt()
-        versionName = "2.1.0"
+        versionName = "2.2.0"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 

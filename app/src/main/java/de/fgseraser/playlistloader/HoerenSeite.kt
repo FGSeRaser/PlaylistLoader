@@ -1,6 +1,11 @@
 package de.fgseraser.playlistloader
 
 import android.Manifest
+import android.app.Activity
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.activity.result.IntentSenderRequest
+import androidx.compose.material3.AlertDialog
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -286,6 +291,45 @@ private fun BuchSeite(b: Buch, zurueck: () -> Unit) {
     Hoerstand.aenderung.collectAsState().value
     val gehoert = b.folgen.count { Hoerstand.gehoert(it.schluessel) }
     val stand = Hoerstand.stand(b.pfad)
+    val zfLaeuft by Zusammenfuegen.laeuft.collectAsState()
+    val zfBuch by Zusammenfuegen.buch.collectAsState()
+    val zfProzent by Zusammenfuegen.prozent.collectAsState()
+    val zfMeldung by Zusammenfuegen.meldung.collectAsState()
+    var frage by remember { mutableStateOf(false) }
+    if (frage) {
+        var loeschen by remember { mutableStateOf(true) }
+        AlertDialog(
+            onDismissRequest = { frage = false },
+            title = { Text("🧩 " + tr("Zu einer Datei zusammenfügen", "Merge into one file")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(tr("Alle ${b.folgen.size} Teile von „${b.name}“ werden zu EINER MP3 (${stunden(b.dauer)}) – ohne Qualitätsverlust, mit einem Kapitel pro Teil und Cover. Deine Hör-Stelle bleibt erhalten.",
+                        "All ${b.folgen.size} parts of '${b.name}' become ONE MP3 (${stunden(b.dauer)}) – no quality loss, one chapter per part, with cover. Your listening position is kept."),
+                        color = Farbe.Text, fontSize = 14.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("Einzelteile danach löschen", "Delete the parts afterwards"), color = Farbe.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Switch(loeschen, { loeschen = it })
+                    }
+                    Klein(tr("Android fragt vor dem Löschen einmal nach. Kommen später neue Folgen dazu, kannst du einfach nochmal zusammenfügen.",
+                        "Android asks once before deleting. If new episodes arrive later, just merge again."))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    frage = false
+                    // läuft das Buch gerade? Erst Stelle sichern und anhalten, die Dateien ändern sich gleich
+                    AbspielDienst.speichereJetzt()
+                    if (AbspielDienst.buch == b.pfad) {
+                        AbspielDienst.spieler?.let { it.stop(); it.clearMediaItems() }
+                        AbspielDienst.buch = ""
+                        Abspieler.buchPfad.value = ""
+                    }
+                    Zusammenfuegen.starte(ctx, b, loeschen)
+                }) { Text("🧩 " + tr("Los", "Go")) }
+            },
+            dismissButton = { TextButton(onClick = { frage = false }) { Text(tr("Abbrechen", "Cancel")) } }
+        )
+    }
     LazyColumn(Modifier.fillMaxWidth()) {
         item {
             Karte(akzent = Farbe.Eis) {
@@ -307,6 +351,15 @@ private fun BuchSeite(b: Buch, zurueck: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FlacherKnopf("✓ " + tr("Alle gehört", "All listened"), Modifier.weight(1f)) { Hoerstand.markiereAlle(b.folgen.map { it.schluessel }, true) }
                     FlacherKnopf("↺ " + tr("Von vorn", "Start over"), Modifier.weight(1f)) { Hoerstand.zuruecksetzen(b.pfad, b.folgen.map { it.schluessel }) }
+                }
+                if (!b.einzeln && b.folgen.size >= 2) {
+                    if (zfLaeuft && zfBuch == b.pfad) {
+                        Klein("🧩 $zfMeldung", Farbe.Text)
+                        LinearProgressIndicator(progress = { zfProzent }, modifier = Modifier.fillMaxWidth(), color = Farbe.Feuer)
+                    } else {
+                        FlacherKnopf("🧩 " + tr("Alle ${b.folgen.size} Teile zu EINER Datei machen", "Merge all ${b.folgen.size} parts into ONE file"), Modifier.fillMaxWidth()) { frage = true }
+                        if (zfBuch == b.pfad && zfMeldung.isNotEmpty()) Klein(zfMeldung, if (zfMeldung.startsWith("⚠")) Farbe.Rot else Farbe.Gruen)
+                    }
                 }
             }
         }
@@ -488,5 +541,42 @@ fun MiniPlayer(oeffnen: () -> Unit) {
                 Text(if (spielt) "⏸" else "▶", color = Farbe.AufAkzent, fontSize = 18.sp)
             }
         }
+    }
+}
+
+/**
+ * Nach dem Zusammenfügen: Einzelteile löschen. Eigene Dateien direkt, fremde (z. B. nach Neuinstallation)
+ * über die Android-Nachfrage. Hängt im Hauptfenster, damit es auch klappt, wenn du gerade woanders bist.
+ */
+@Composable
+fun LoeschAnfrage() {
+    val ctx = LocalContext.current
+    val ergebnis by Zusammenfuegen.fertig.collectAsState()
+    val scope = rememberCoroutineScope()
+    val nachfrage = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        Toast.makeText(ctx, if (r.resultCode == Activity.RESULT_OK) tr("Einzelteile gelöscht", "Parts deleted") else tr("Einzelteile behalten", "Parts kept"), Toast.LENGTH_SHORT).show()
+        scope.launch(Dispatchers.IO) { Bibliothek.lade(ctx.applicationContext) }
+    }
+    LaunchedEffect(ergebnis) {
+        val e = ergebnis ?: return@LaunchedEffect
+        Zusammenfuegen.fertig.value = null
+        if (!e.loeschen || e.teile.isEmpty()) return@LaunchedEffect
+        val uebrig = withContext(Dispatchers.IO) {
+            e.teile.filter { u ->
+                try { ctx.contentResolver.delete(u, null, null) <= 0 } catch (_: Exception) { true }
+            }
+        }
+        if (uebrig.isNotEmpty() && Build.VERSION.SDK_INT >= 30) {
+            try {
+                val pi = MediaStore.createDeleteRequest(ctx.contentResolver, uebrig)
+                nachfrage.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+            } catch (_: Exception) {
+                Toast.makeText(ctx, tr("Einzelteile konnten nicht gelöscht werden", "Could not delete the parts"), Toast.LENGTH_LONG).show()
+            }
+        } else {
+            Toast.makeText(ctx, if (uebrig.isEmpty()) tr("Einzelteile gelöscht", "Parts deleted")
+                else tr("${uebrig.size} Teile konnten nicht gelöscht werden", "${uebrig.size} parts could not be deleted"), Toast.LENGTH_SHORT).show()
+        }
+        withContext(Dispatchers.IO) { Bibliothek.lade(ctx.applicationContext) }
     }
 }

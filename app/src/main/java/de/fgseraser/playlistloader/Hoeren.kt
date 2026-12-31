@@ -22,7 +22,7 @@ import androidx.media3.session.MediaSessionService
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Eine Datei in der Bibliothek. */
-data class Folge(val id: Long, val uri: Uri, val titel: String, val dauer: Long) {
+data class Folge(val id: Long, val uri: Uri, val titel: String, val dauer: Long, val groesse: Long = 0L) {
     val schluessel: String get() = id.toString()
 }
 
@@ -44,7 +44,7 @@ object Bibliothek {
             val sammlung = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
             val spalten = arrayOf(
                 MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME,
-                MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DURATION
+                MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DURATION, MediaStore.MediaColumns.SIZE
             )
             val gruppen = LinkedHashMap<String, MutableList<Pair<String, Folge>>>()
             ctx.contentResolver.query(sammlung, spalten, "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?", arrayOf("$basis%"), null)?.use { c ->
@@ -52,11 +52,12 @@ object Bibliothek {
                 val iName = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
                 val iPfad = c.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)
                 val iDauer = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DURATION)
+                val iGroesse = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
                 while (c.moveToNext()) {
                     val id = c.getLong(iId)
                     val datei = c.getString(iName) ?: continue
                     val pfad = c.getString(iPfad) ?: continue
-                    val f = Folge(id, ContentUris.withAppendedId(sammlung, id), datei.substringBeforeLast('.'), c.getLong(iDauer))
+                    val f = Folge(id, ContentUris.withAppendedId(sammlung, id), datei.substringBeforeLast('.'), c.getLong(iDauer), c.getLong(iGroesse))
                     gruppen.getOrPut(pfad) { ArrayList() }.add(datei.lowercase() to f)
                 }
             }
@@ -82,8 +83,10 @@ object Hoerstand {
         gehoertIds.addAll(p.getStringSet("gehoert", emptySet()) ?: emptySet())
     }
 
-    fun speichere(buch: String, id: String, pos: Long) {
-        p.edit().putString("stand:$buch", "$id|$pos").putString("zuletzt", buch).apply()
+    fun speichere(buch: String, id: String, pos: Long, alsZuletzt: Boolean = true) {
+        val e = p.edit().putString("stand:$buch", "$id|$pos")
+        if (alsZuletzt) e.putString("zuletzt", buch)
+        e.apply()
     }
 
     /** (Folge-ID, Position in ms) oder null. */
