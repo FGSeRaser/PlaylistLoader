@@ -17,7 +17,23 @@ object Auswahl {
         playlistTitel = titel
         val erkannt = Gruppierung.erkenne(videos.map { it.titel })
         eintraege.clear()
-        eintraege.addAll(videos.mapIndexed { i, v -> Eintrag(v, erkannt[i].reihe, erkannt[i].folge) })
+        // eigene Änderungen (verschoben/umbenannt) gehen vor die automatische Erkennung
+        eintraege.addAll(videos.mapIndexed { i, v ->
+            val eigen = Zuordnung.hole(v.id)
+            if (eigen != null) Eintrag(v, eigen.first, eigen.second)
+            else Eintrag(v, erkannt[i].reihe?.let { Zuordnung.name(it) }, erkannt[i].folge)
+        })
+    }
+
+    /** Video von Hand einem Ordner zuordnen (null = Hauptordner) – wird gemerkt. */
+    fun zuordne(id: String, reihe: String?, folge: Int?) {
+        aendere(id) { it.copy(reihe = reihe, folge = folge) }
+        Zuordnung.setze(id, reihe, folge)
+    }
+
+    /** Nur Videos auswählen, die in diesem Format noch nicht geladen sind. */
+    fun nurNeue(f: Format) {
+        for (i in eintraege.indices) eintraege[i] = eintraege[i].copy(an = !Geladen.hat(f, eintraege[i].video.id))
     }
 
     /** Reihen mit ihren Folgen, sortiert nach Name; Folgen nach Nummer, sonst nach Playlist-Position. */
@@ -36,6 +52,7 @@ object Auswahl {
     fun umbenennen(alt: String, neu: String) {
         val n = neu.trim().ifEmpty { return }
         for (i in eintraege.indices) if (eintraege[i].reihe == alt) eintraege[i] = eintraege[i].copy(reihe = n)
+        Zuordnung.umbenannt(alt, n)
     }
 
     fun alle(an: Boolean, nurReihen: Boolean = false) {

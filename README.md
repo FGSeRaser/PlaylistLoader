@@ -2,10 +2,10 @@
 
 # 📥 PlaylistLoader
 
-### Your YouTube playlists as **MP3** or **video** – with automatic **book sorting**
+### Your YouTube playlists as **MP3** or **video** – with automatic **book sorting** and a built-in **audiobook player**
 
 Read aloud a book in 30 parts? PlaylistLoader recognizes *"Part 1"*, *"Chapter 2"*, *"Episode 3"* …
-and puts every book into **one folder**, perfectly numbered.
+puts every book into **one folder**, perfectly numbered – and plays it back right where you left off.
 
 [![Download](https://img.shields.io/github/v/release/FGSeRaser/PlaylistLoader?label=Download%20APK&style=for-the-badge&color=ff5a6e&logo=android&logoColor=white)](https://github.com/FGSeRaser/PlaylistLoader/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/FGSeRaser/PlaylistLoader/apk.yml?style=for-the-badge&label=Build&logo=githubactions&logoColor=white)](https://github.com/FGSeRaser/PlaylistLoader/actions)
@@ -24,12 +24,18 @@ by **[FGSeRaser](https://github.com/FGSeRaser)**
 
 | | Feature | What it does |
 |---|---|---|
+| 🎧 | **Audiobook player** | Remembers your spot in every book, ±30 s, speed 0.8×–2×, skip silence, lock screen & Bluetooth controls |
+| 🌙 | **Sleep timer** | 15 / 30 / 45 / 60 min with a gentle fade-out – or stop at the end of the episode |
+| 📊 | **Library & stats** | Every book with cover and progress bar, episodes you've heard get a ✅, total listening time |
+| 📌 | **My playlists** | Remembers your playlists – one tap 🔄 downloads only the **new** videos, already sorted |
+| ⚡ | **Parallel downloads** | Up to 4 videos at once, with time remaining |
+| 🔊 | **Normalize volume** | Quiet and loud recordings end up equally loud (optional) |
 | 🔗 | **Paste or share** | Paste a playlist link – or tap **Share → PlaylistLoader** in the YouTube app |
 | 🎵 | **MP3 or video** | Audio only (MP3) or video (MP4, 720p / 1080p) |
 | 📚 | **Book detection** | Finds multi-part titles and groups them: one folder per book |
 | 🔢 | **Clean numbering** | Files are named `01 - …`, `02 - …` so they always sort right |
 | 🎧 | **Audiobook tags** | Album = book, track number = episode, cover from the thumbnail |
-| ✋ | **Your control** | Tick what you want, rename folders, move a video to another book |
+| ✋ | **Your control** | Tick what you want, rename folders, move a video to another book – your changes are kept |
 | ⬇️ | **Background downloads** | Keeps going with the screen off; already downloaded files are skipped |
 | 🔁 | **Retry failed** | One tap to retry everything that didn't work |
 | 🎨 | **7 designs** | Coral, Ice, Neon, Forest, Sunset, Galaxy, Light |
@@ -54,6 +60,7 @@ Files land in **Music/PlaylistLoader** (MP3) or **Movies/PlaylistLoader** (video
 1. Download **`PlaylistLoader.apk`** from the [latest release](https://github.com/FGSeRaser/PlaylistLoader/releases/latest) and install it.
 2. Make the playlist **public** or **unlisted**, copy the link (or share it to the app).
 3. **Read playlist** → check the detected books → **Download**.
+4. Tap **🎧 Listen** at the bottom → pick a book → lean back.
 
 ## 🛠 Build
 

@@ -105,14 +105,15 @@ object Lader {
     private fun fuerVorlage(s: String) = s.replace(Regex("[(){}|%:&\\\\\"]"), " ").replace(Regex("\\s{2,}"), " ").trim()
 
     /**
-     * Ein Video laden und ablegen. [fortschritt] bekommt 0..100.
+     * Ein Video laden und ablegen. [fortschritt] bekommt 0..100. [platz] = Nummer des gleichzeitigen Downloads.
      * Wirft eine Exception, wenn es nicht klappt.
      */
     fun ladeEins(
-        ctx: Context, video: Video, format: Format, hoch: Boolean, cover: Boolean,
-        reihe: String?, folge: Int?, dateiname: String, prozessId: String, fortschritt: (Float) -> Unit
+        ctx: Context, video: Video, format: Format, hoch: Boolean, cover: Boolean, laut: Boolean,
+        reihe: String?, folge: Int?, dateiname: String, platz: Int, prozessId: String, fortschritt: (Float) -> Unit
     ) {
-        val tmp = File(ctx.cacheDir, "laden").apply { mkdirs() }
+        // jeder gleichzeitige Download hat seinen eigenen Zwischenordner
+        val tmp = File(ctx.cacheDir, "laden-$platz").apply { mkdirs() }
         tmp.listFiles()?.forEach { it.delete() }
         val r = YoutubeDLRequest("https://www.youtube.com/watch?v=${video.id}")
         r.addOption("--no-playlist")
@@ -124,6 +125,8 @@ object Lader {
             r.addOption("--audio-format", "mp3")
             r.addOption("--audio-quality", if (hoch) "0" else "5")
             if (cover) r.addOption("--embed-thumbnail")
+            // Lautstärke angleichen: leise und laute Folgen klingen gleich laut
+            if (laut) r.addOption("--postprocessor-args", "ExtractAudio:-af loudnorm=I=-16:LRA=11:TP=-1.5 -ar 44100")
         } else {
             val h = if (hoch) 1080 else 720
             r.addOption("-f", "bv*[height<=?$h][ext=mp4]+ba[ext=m4a]/b[height<=?$h][ext=mp4]/bv*[height<=?$h]+ba/b")

@@ -39,6 +39,9 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -54,6 +57,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +82,9 @@ import de.fgseraser.playlistloader.ui.clickableOhneWelle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** PlaylistLoader – von FGSeRaser (https://github.com/FGSeRaser) */
 class MainActivity : ComponentActivity() {
@@ -105,24 +112,49 @@ private fun prefs(ctx: Context) = ctx.getSharedPreferences("einstellungen", Cont
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Hauptfenster(geteilt: String) {
-    var einstellungen by remember { mutableStateOf(false) }
+    var seite by rememberSaveable { mutableIntStateOf(0) }
+    var player by rememberSaveable { mutableStateOf(false) }
+    val anzahl by Abspieler.anzahl.collectAsState()
+    val laeuft by Warteschlange.laeuft.collectAsState()
+    LaunchedEffect(geteilt) { if (geteilt.isNotEmpty()) { seite = 0; player = false } }
+    LaunchedEffect(anzahl) { if (anzahl == 0) player = false }
     Scaffold(
         containerColor = Farbe.Hintergrund,
         topBar = {
-            TopAppBar(
+            if (!player) TopAppBar(
                 title = {
                     Column {
                         Text("📥 PlaylistLoader", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Farbe.EisHell)
                         Text("v${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE} · ${tr("von", "by")} ${App.AUTOR}", fontSize = 11.sp, color = Farbe.Grau)
                     }
                 },
-                actions = { TextButton(onClick = { einstellungen = !einstellungen }) { Text(if (einstellungen) "✕" else "⚙️", fontSize = 22.sp) } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Farbe.Hintergrund)
             )
+        },
+        bottomBar = {
+            Column {
+                if (anzahl > 0 && !player) MiniPlayer { player = true }
+                NavigationBar(containerColor = Farbe.Karte) {
+                    val farben = NavigationBarItemDefaults.colors(
+                        indicatorColor = Farbe.KarteHell, selectedTextColor = Farbe.EisHell, unselectedTextColor = Farbe.Grau
+                    )
+                    NavigationBarItem(seite == 0 && !player, { seite = 0; player = false },
+                        icon = { Text(if (laeuft) "⏬" else "⬇️", fontSize = 20.sp) }, label = { Text(tr("Laden", "Download")) }, colors = farben)
+                    NavigationBarItem(seite == 1 || player, { seite = 1; player = false },
+                        icon = { Text("🎧", fontSize = 20.sp) }, label = { Text(tr("Hören", "Listen")) }, colors = farben)
+                    NavigationBarItem(seite == 2 && !player, { seite = 2; player = false },
+                        icon = { Text("⚙️", fontSize = 20.sp) }, label = { Text(tr("Einstellungen", "Settings")) }, colors = farben)
+                }
+            }
         }
     ) { abstand ->
         Box(Modifier.padding(abstand).fillMaxSize()) {
-            if (einstellungen) Einstellungen() else Laden(geteilt)
+            when {
+                player -> PlayerSeite { player = false }
+                seite == 1 -> HoerenSeite()
+                seite == 2 -> Einstellungen()
+                else -> Laden(geteilt)
+            }
         }
     }
     UpdateDialog(automatisch = true)
@@ -145,26 +177,33 @@ private fun Laden(geteilt: String) {
     val laeuft by Warteschlange.laeuft.collectAsState()
     val gesamt by Warteschlange.gesamt.collectAsState()
     val erledigt by Warteschlange.erledigt.collectAsState()
-    val aktuell by Warteschlange.aktuell.collectAsState()
-    val prozent by Warteschlange.prozent.collectAsState()
+    val uebersprungen by Warteschlange.uebersprungen.collectAsState()
+    val plaetze by Warteschlange.plaetze.collectAsState()
     val fehler by Warteschlange.fehler.collectAsState()
     val log by Warteschlange.log.collectAsState()
-    val benachrichtigung = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val playlists by Playlists.liste.collectAsState()
+    Geladen.anzahl.collectAsState().value
+    val anfrage = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
     LaunchedEffect(geteilt) { if (geteilt.isNotEmpty()) url = geteilt }
 
-    fun lesen() {
-        if (url.isBlank()) return
-        prefs(ctx).edit().putString("url", url).apply()
+    /** Playlist lesen. [nurNeue] = danach nur auswählen, was noch nicht geladen ist. */
+    fun lesen(link: String = url, nurNeue: Boolean = false) {
+        if (link.isBlank()) return
+        url = link
+        prefs(ctx).edit().putString("url", link).apply()
         liest = true
         scope.launch {
             try {
                 val (titel, videos) = withContext(Dispatchers.IO) {
                     if (Lader.zustand.value != Lader.Zustand.BEREIT) Lader.init(ctx.applicationContext)
-                    Lader.lesePlaylist(url)
+                    Lader.lesePlaylist(link)
                 }
                 Auswahl.setze(titel, videos)
-                Toast.makeText(ctx, tr("${videos.size} Videos gelesen", "${videos.size} videos read"), Toast.LENGTH_SHORT).show()
+                if (Playlists.istPlaylist(link)) Playlists.merke(link, titel, videos.size)
+                val neu = videos.count { !Geladen.hat(format, it.id) }
+                if (nurNeue) Auswahl.nurNeue(format)
+                Toast.makeText(ctx, tr("${videos.size} Videos gelesen · $neu neu", "${videos.size} videos read · $neu new"), Toast.LENGTH_SHORT).show()
             } catch (e: Throwable) {
                 val t = (e.message ?: e.toString()).lines().lastOrNull { it.isNotBlank() } ?: "?"
                 Toast.makeText(ctx, tr("Playlist ließ sich nicht lesen", "Could not read the playlist") + ": " + t.take(150), Toast.LENGTH_LONG).show()
@@ -175,9 +214,11 @@ private fun Laden(geteilt: String) {
 
     fun starten(liste: List<Auftrag>) {
         if (liste.isEmpty()) { Toast.makeText(ctx, tr("Nichts ausgewählt", "Nothing selected"), Toast.LENGTH_SHORT).show(); return }
-        if (Build.VERSION.SDK_INT >= 33) benachrichtigung.launch(Manifest.permission.POST_NOTIFICATIONS)
+        anfrage.launch(rechte())
         prefs(ctx).edit().putString("format", format.name).apply()
-        Warteschlange.starte(ctx.applicationContext, liste, format, prefs(ctx).getBoolean("hoch", false), prefs(ctx).getBoolean("cover", true))
+        val p = prefs(ctx)
+        Warteschlange.starte(ctx.applicationContext, liste, format, p.getBoolean("hoch", false), p.getBoolean("cover", true),
+            p.getInt("parallel", 2), p.getBoolean("laut", false))
     }
 
     val reihen = Auswahl.reihen()
@@ -214,20 +255,48 @@ private fun Laden(geteilt: String) {
             }
         }
 
+        // ---- Meine Playlists ----
+        if (playlists.isNotEmpty()) item {
+            Karte(akzent = Farbe.Feuer) {
+                Titel(tr("Meine Playlists", "My playlists"), "📌")
+                playlists.forEach { pl ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(pl.titel.ifEmpty { "Playlist" }, color = Farbe.Text, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Klein("${pl.anzahl} Videos · " + datum(pl.zeit))
+                        }
+                        TextButton(onClick = { lesen(pl.url, nurNeue = true) }, enabled = !liest && !laeuft && zustand == Lader.Zustand.BEREIT) {
+                            Text("🔄 " + tr("Neue", "New"), color = Farbe.EisHell)
+                        }
+                        TextButton(onClick = { Playlists.entferne(pl.url) }) { Text("✕", color = Farbe.Grau) }
+                    }
+                }
+                Klein(tr("🔄 liest die Playlist neu und wählt nur aus, was noch nicht geladen ist – neue Folgen landen automatisch im richtigen Buch, deine Änderungen bleiben.",
+                    "🔄 re-reads the playlist and selects only what isn't downloaded yet – new episodes go into the right book, your changes are kept."))
+            }
+        }
+
         // ---- Fortschritt ----
         if (laeuft || log.isNotEmpty()) item {
             Karte(akzent = if (laeuft) Farbe.Feuer else Farbe.Gruen) {
                 Titel(if (laeuft) tr("Lade $erledigt von $gesamt", "Downloading $erledigt of $gesamt") else tr("Fertig: $erledigt von $gesamt", "Done: $erledigt of $gesamt"), if (laeuft) "⬇️" else "✅")
                 if (laeuft) {
                     LinearProgressIndicator(progress = { if (gesamt > 0) erledigt / gesamt.toFloat() else 0f }, modifier = Modifier.fillMaxWidth())
-                    if (aktuell.isNotEmpty()) {
-                        Klein("🎧 $aktuell · ${prozent.toInt()} %", Farbe.Text)
-                        LinearProgressIndicator(progress = { prozent / 100f }, modifier = Modifier.fillMaxWidth(), color = Farbe.Feuer)
+                    val neuGeladen = erledigt - uebersprungen
+                    val rest = gesamt - erledigt
+                    if (neuGeladen > 0 && rest > 0) {
+                        val eta = (System.currentTimeMillis() - Warteschlange.startZeit) / neuGeladen * rest
+                        Klein("⏱ " + tr("noch ca. ", "about ") + stunden(eta) + tr("", " left") + if (uebersprungen > 0) " · ⏭ $uebersprungen " + tr("schon da", "already there") else "", Farbe.Text)
+                    }
+                    plaetze.toSortedMap().values.forEach { (name, p) ->
+                        Text("🎧 $name", color = Farbe.Text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        LinearProgressIndicator(progress = { p / 100f }, modifier = Modifier.fillMaxWidth(), color = Farbe.Feuer)
                     }
                     GrosserKnopf("⏹ Stopp", Modifier.fillMaxWidth(), farbe = Farbe.Rot) { Warteschlange.stoppe(ctx) }
                     Klein(tr("Läuft im Hintergrund weiter, auch bei ausgeschaltetem Bildschirm.", "Keeps running in the background, even with the screen off."))
                 } else {
-                    Klein("📂 " + tr("Gespeichert in", "Saved in") + " ${if (Warteschlange.format == Format.MP3) tr("Musik", "Music") else tr("Filme", "Movies")}/${Lader.HAUPTORDNER}", Farbe.Text)
+                    Klein("📂 " + tr("Gespeichert in", "Saved in") + " ${if (Warteschlange.format == Format.MP3) tr("Musik", "Music") else tr("Filme", "Movies")}/${Lader.HAUPTORDNER}" +
+                        if (Warteschlange.format == Format.MP3) tr(" – zum Anhören unten auf 🎧 Hören", " – tap 🎧 Listen below to play") else "", Farbe.Text)
                     if (fehler.isNotEmpty()) GrosserKnopf("🔁 " + tr("${fehler.size} Fehlgeschlagene nochmal", "Retry ${fehler.size} failed"), Modifier.fillMaxWidth(), farbe = Farbe.Feuer) {
                         starten(fehler.map { it.first })
                     }
@@ -241,22 +310,27 @@ private fun Laden(geteilt: String) {
         if (Auswahl.eintraege.isNotEmpty()) {
             item {
                 val ausgewaehlt = Auswahl.eintraege.count { it.an }
+                val neu = Auswahl.eintraege.count { !Geladen.hat(format, it.video.id) }
                 Karte(akzent = Farbe.Feuer) {
                     Titel(Auswahl.playlistTitel.ifEmpty { "Playlist" }, "📚")
                     Wert(tr("Videos", "Videos"), "${Auswahl.eintraege.size}")
                     Wert(tr("Erkannte Bücher/Reihen", "Detected books/series"), "${reihen.size} (${reihen.sumOf { it.second.size }} " + tr("Folgen", "episodes") + ")", Farbe.Feuer)
                     Wert(tr("Einzelne Videos", "Single videos"), "${einzelne.size}")
+                    Wert(tr("Neu (noch nicht als ${format.name} geladen)", "New (not yet downloaded as ${format.name})"), "$neu", Farbe.Gruen)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FlacherKnopf(tr("Alle", "All"), Modifier.weight(1f)) { Auswahl.alle(true) }
-                        FlacherKnopf(tr("Nur Bücher", "Books only"), Modifier.weight(1.3f)) { Auswahl.alle(true, nurReihen = true) }
                         FlacherKnopf(tr("Keine", "None"), Modifier.weight(1f)) { Auswahl.alle(false) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlacherKnopf("📚 " + tr("Nur Bücher", "Books only"), Modifier.weight(1f)) { Auswahl.alle(true, nurReihen = true) }
+                        FlacherKnopf("✨ " + tr("Nur neue", "New only"), Modifier.weight(1f)) { Auswahl.nurNeue(format) }
                     }
                     OutlinedTextField(suche, { suche = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), label = { Text("🔎 " + tr("Suchen", "Search")) })
                     GrosserKnopf("⬇️ " + tr("$ausgewaehlt herunterladen", "Download $ausgewaehlt") + " (${if (format == Format.MP3) "MP3" else "MP4"})", Modifier.fillMaxWidth(), aktiv = !laeuft && ausgewaehlt > 0) {
                         starten(Auswahl.auftraege())
                     }
-                    Klein(tr("Jedes Buch kommt in EINEN Ordner, die Folgen heißen „01 - …“, „02 - …“. Einzelne Videos landen direkt im Hauptordner. Antippen = in ein anderes Buch verschieben.",
-                        "Each book goes into ONE folder, episodes are named '01 - …', '02 - …'. Single videos go straight into the main folder. Tap = move to another book."))
+                    Klein(tr("Jedes Buch kommt in EINEN Ordner, die Folgen heißen „01 - …“, „02 - …“. Einzelne Videos landen direkt im Hauptordner. Antippen = in ein anderes Buch verschieben. ✓ = schon geladen.",
+                        "Each book goes into ONE folder, episodes are named '01 - …', '02 - …'. Single videos go straight into the main folder. Tap = move to another book. ✓ = already downloaded."))
                 }
             }
 
@@ -264,18 +338,19 @@ private fun Laden(geteilt: String) {
             items(reihen.filter { (r, l) -> filter.isEmpty() || r.lowercase().contains(filter) || l.any(::passt) }, key = { "r:" + it.first }) { (reihe, folgen) ->
                 val auf = reihe in offen || filter.isNotEmpty()
                 val an = folgen.count { it.an }
+                val schonDa = folgen.count { Geladen.hat(format, it.video.id) }
                 Karte {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = an == folgen.size, onCheckedChange = { c -> folgen.forEach { e -> Auswahl.aendere(e.video.id) { it.copy(an = c) } } },
                             colors = CheckboxDefaults.colors(checkedColor = Farbe.Eis))
                         Column(Modifier.weight(1f).clickableOhneWelle { offen = if (reihe in offen) offen - reihe else offen + reihe }) {
                             Text("📁 $reihe", fontWeight = FontWeight.Bold, color = Farbe.EisHell, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Klein("${folgen.size} " + tr("Folgen", "episodes") + " · $an " + tr("ausgewählt", "selected"))
+                            Klein("${folgen.size} " + tr("Folgen", "episodes") + " · $an " + tr("ausgewählt", "selected") + if (schonDa > 0) " · ✓ $schonDa" else "")
                         }
                         TextButton(onClick = { umbenennen = reihe }) { Text("✏️") }
                         TextButton(onClick = { offen = if (reihe in offen) offen - reihe else offen + reihe }) { Text(if (auf) "▲" else "▼") }
                     }
-                    if (auf) folgen.filter(::passt).forEach { e -> Zeile(e) { verschiebe = e } }
+                    if (auf) folgen.filter(::passt).forEach { e -> Zeile(e, format) { verschiebe = e } }
                 }
             }
 
@@ -286,7 +361,7 @@ private fun Laden(geteilt: String) {
                     color = Farbe.EisHell, modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
             }
             items(sichtbar, key = { "e:" + it.video.id }) { e ->
-                Box(Modifier.padding(horizontal = 10.dp)) { Zeile(e) { verschiebe = e } }
+                Box(Modifier.padding(horizontal = 10.dp)) { Zeile(e, format) { verschiebe = e } }
             }
         }
         item { Spacer(Modifier.size(40.dp)) }
@@ -305,13 +380,17 @@ private fun Laden(geteilt: String) {
     }
 }
 
+private fun datum(ms: Long): String = if (ms <= 0) "" else SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY).format(Date(ms))
+
 @Composable
-private fun Zeile(e: Eintrag, antippen: () -> Unit) {
+private fun Zeile(e: Eintrag, format: Format, antippen: () -> Unit) {
+    val schonDa = Geladen.hat(format, e.video.id)
     Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = e.an, onCheckedChange = { c -> Auswahl.aendere(e.video.id) { it.copy(an = c) } }, colors = CheckboxDefaults.colors(checkedColor = Farbe.Eis))
         if (e.folge != null) Text(e.folge.toString().padStart(2, '0'), color = Farbe.Feuer, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.width(34.dp))
-        Text(e.video.titel, color = Farbe.Text, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        Text(e.video.titel, color = if (schonDa) Farbe.Grau else Farbe.Text, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).clickableOhneWelle(antippen).padding(vertical = 6.dp))
+        if (schonDa) Text("✓", color = Farbe.Gruen, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
     }
 }
 
@@ -331,11 +410,11 @@ private fun Verschieben(e: Eintrag, reihen: List<String>, fertig: () -> Unit) {
                 LazyColumn(Modifier.heightIn(max = 220.dp)) {
                     item {
                         Text("🎵 " + tr("Hauptordner (einzeln)", "Main folder (single)"), color = Farbe.Text, modifier = Modifier.fillMaxWidth()
-                            .clickableOhneWelle { Auswahl.aendere(e.video.id) { it.copy(reihe = null, folge = folge.toIntOrNull()) }; fertig() }.padding(8.dp))
+                            .clickableOhneWelle { Auswahl.zuordne(e.video.id, null, folge.toIntOrNull()); fertig() }.padding(8.dp))
                     }
                     items(reihen) { r ->
                         Text("📁 $r", color = if (r == e.reihe) Farbe.Feuer else Farbe.Text, modifier = Modifier.fillMaxWidth()
-                            .clickableOhneWelle { Auswahl.aendere(e.video.id) { it.copy(reihe = r, folge = folge.toIntOrNull()) }; fertig() }.padding(8.dp))
+                            .clickableOhneWelle { Auswahl.zuordne(e.video.id, r, folge.toIntOrNull()); fertig() }.padding(8.dp))
                     }
                 }
                 OutlinedTextField(neu, { neu = it }, singleLine = true, label = { Text("➕ " + tr("Neues Buch / neuer Ordner", "New book / folder")) })
@@ -344,7 +423,7 @@ private fun Verschieben(e: Eintrag, reihen: List<String>, fertig: () -> Unit) {
         confirmButton = {
             TextButton(onClick = {
                 val r = neu.trim().ifEmpty { e.reihe }
-                Auswahl.aendere(e.video.id) { it.copy(reihe = r, folge = folge.toIntOrNull()) }
+                Auswahl.zuordne(e.video.id, r, folge.toIntOrNull())
                 fertig()
             }) { Text("OK") }
         },
@@ -385,6 +464,23 @@ private fun Einstellungen() {
                 Schalter(tr("Hohe Qualität (MP3 beste Qualität, Video 1080p)", "High quality (best MP3, 1080p video)"), prefs(ctx).getBoolean("hoch", false)) { prefs(ctx).edit().putBoolean("hoch", it).apply() }
                 Klein(tr("Aus = kleinere Dateien (MP3 ca. 130 kbit/s, Video 720p) – fürs Vorlesen völlig genug.", "Off = smaller files (MP3 ~130 kbit/s, video 720p) – plenty for spoken word."))
                 Schalter(tr("Vorschaubild als Cover in die MP3", "Thumbnail as cover in the MP3"), prefs(ctx).getBoolean("cover", true)) { prefs(ctx).edit().putBoolean("cover", it).apply() }
+                Schalter("🔊 " + tr("Lautstärke angleichen (MP3)", "Normalize volume (MP3)"), prefs(ctx).getBoolean("laut", false)) { prefs(ctx).edit().putBoolean("laut", it).apply() }
+                Klein(tr("Leise und laute Aufnahmen klingen danach gleich laut – ideal fürs Vorlesen. Dauert pro Folge etwas länger.",
+                    "Quiet and loud recordings end up equally loud – great for read-aloud books. Takes a bit longer per episode."))
+            }
+        }
+        item {
+            var parallel by remember { mutableIntStateOf(prefs(ctx).getInt("parallel", 2)) }
+            Karte(akzent = Farbe.Feuer) {
+                Titel(tr("Gleichzeitig laden", "Parallel downloads"), "⚡")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (1..LadeDienst.MAX).forEach { n ->
+                        FilterChip(parallel == n, { parallel = n; prefs(ctx).edit().putInt("parallel", n).apply() },
+                            label = { Text(if (n == 1) "1" else "$n×") }, modifier = Modifier.weight(1f))
+                    }
+                }
+                Klein(tr("Mehr = schneller durch die Playlist. Bei 3–4 kann YouTube manchmal bremsen – dann wieder auf 2.",
+                    "More = faster through the playlist. At 3–4 YouTube may throttle sometimes – then go back to 2."))
             }
         }
         item {
@@ -404,8 +500,8 @@ private fun Einstellungen() {
         item {
             Karte {
                 Titel(tr("Über die App", "About"), "📥")
-                Klein(tr("PlaylistLoader – lädt deine YouTube-Playlists als MP3 oder Video und sortiert Bücher mit mehreren Folgen in eigene Ordner. Gemacht von FGSeRaser.",
-                    "PlaylistLoader – downloads your YouTube playlists as MP3 or video and sorts multi-part books into their own folders. Made by FGSeRaser."), Farbe.Text)
+                Klein(tr("PlaylistLoader – lädt deine YouTube-Playlists als MP3 oder Video, sortiert Bücher mit mehreren Folgen in eigene Ordner und spielt sie mit eingebautem Hörbuch-Player ab. Gemacht von FGSeRaser.",
+                    "PlaylistLoader – downloads your YouTube playlists as MP3 or video, sorts multi-part books into their own folders and plays them in the built-in audiobook player. Made by FGSeRaser."), Farbe.Text)
                 FlacherKnopf("👤 github.com/FGSeRaser", Modifier.fillMaxWidth()) {
                     ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(App.GITHUB)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }

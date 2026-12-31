@@ -9,6 +9,11 @@ class App : Application() {
         super.onCreate()
         Sprache.init(this)
         de.fgseraser.playlistloader.ui.Designs.init(this)
+        Geladen.init(this)
+        Zuordnung.init(this)
+        Playlists.init(this)
+        Hoerstand.init(this)
+        Abspieler.init(this)
         // yt-dlp vorbereiten (beim ersten Start einige Sekunden) und einmal am Tag aktualisieren
         Thread({
             Lader.init(this)
