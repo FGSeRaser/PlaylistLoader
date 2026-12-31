@@ -1,6 +1,7 @@
 package de.fgseraser.playlistloader
 
 import android.Manifest
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -181,6 +182,9 @@ private fun Laden(geteilt: String) {
     val plaetze by Warteschlange.plaetze.collectAsState()
     val fehler by Warteschlange.fehler.collectAsState()
     val log by Warteschlange.log.collectAsState()
+    val pauseBis by Warteschlange.pauseBis.collectAsState()
+    val jsBereit by Lader.jsBereit.collectAsState()
+    var fehlerOffen by remember { mutableStateOf(false) }
     val playlists by Playlists.liste.collectAsState()
     Geladen.anzahl.collectAsState().value
     val anfrage = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
@@ -247,7 +251,7 @@ private fun Laden(geteilt: String) {
                 }
                 Klein(when (zustand) {
                     Lader.Zustand.START -> "⏳ " + tr("yt-dlp wird vorbereitet (beim ersten Start ein paar Sekunden) …", "Preparing yt-dlp (a few seconds on first start) …")
-                    Lader.Zustand.BEREIT -> "✅ yt-dlp $version" + if (meldung.isNotEmpty()) " · $meldung" else ""
+                    Lader.Zustand.BEREIT -> "✅ yt-dlp $version" + (if (jsBereit) " · JS ✓" else " · JS ✗") + if (meldung.isNotEmpty()) " · $meldung" else ""
                     Lader.Zustand.FEHLER -> "⚠️ yt-dlp: $meldung"
                 })
                 Klein(tr("Tipp: In der YouTube-App bei der Playlist auf „Teilen“ → PlaylistLoader. Die Playlist muss öffentlich oder „nicht gelistet“ sein.",
@@ -288,6 +292,8 @@ private fun Laden(geteilt: String) {
                         val eta = (System.currentTimeMillis() - Warteschlange.startZeit) / neuGeladen * rest
                         Klein("⏱ " + tr("noch ca. ", "about ") + stunden(eta) + tr("", " left") + if (uebersprungen > 0) " · ⏭ $uebersprungen " + tr("schon da", "already there") else "", Farbe.Text)
                     }
+                    if (pauseBis > System.currentTimeMillis()) Klein("⏸ " + tr("YouTube bremst gerade – geht um ${uhrzeit(pauseBis)} automatisch weiter (langsamer).",
+                        "YouTube is throttling – continues automatically at ${uhrzeit(pauseBis)} (slower)."), Farbe.Feuer)
                     plaetze.toSortedMap().values.forEach { (name, p) ->
                         Text("🎧 $name", color = Farbe.Text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         LinearProgressIndicator(progress = { p / 100f }, modifier = Modifier.fillMaxWidth(), color = Farbe.Feuer)
@@ -301,7 +307,10 @@ private fun Laden(geteilt: String) {
                         starten(fehler.map { it.first })
                     }
                 }
-                if (fehler.isNotEmpty()) Klein("⚠️ " + fehler.takeLast(3).joinToString("\n") { "${it.first.video.titel}: ${it.second}" }, Farbe.Rot)
+                if (fehler.isNotEmpty()) {
+                    fehler.takeLast(3).forEach { (a, f) -> Klein("${f.art.symbol} ${a.video.titel}\n    " + f.text, Farbe.Rot) }
+                    FlacherKnopf("🔎 " + tr("Alle ${fehler.size} Fehler ansehen", "View all ${fehler.size} errors"), Modifier.fillMaxWidth()) { fehlerOffen = true }
+                }
                 log.takeLast(6).reversed().forEach { Text(it, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Farbe.Grau, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             }
         }
@@ -367,6 +376,7 @@ private fun Laden(geteilt: String) {
         item { Spacer(Modifier.size(40.dp)) }
     }
 
+    if (fehlerOffen) FehlerDialog(fehler, laeuft, { fehlerOffen = false }) { fehlerOffen = false; starten(fehler.map { it.first }) }
     verschiebe?.let { e -> Verschieben(e, reihen.map { it.first }) { verschiebe = null } }
     umbenennen?.let { alt ->
         var neu by remember(alt) { mutableStateOf(alt) }
@@ -378,6 +388,43 @@ private fun Laden(geteilt: String) {
             dismissButton = { TextButton(onClick = { umbenennen = null }) { Text(tr("Abbrechen", "Cancel")) } }
         )
     }
+}
+
+private fun uhrzeit(ms: Long): String = SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(ms))
+
+/** Alle Fehler mit Erklärung und Original-Meldung – zum Kopieren und Weitergeben. */
+@Composable
+private fun FehlerDialog(fehler: List<Pair<Auftrag, Fehler>>, laeuft: Boolean, zu: () -> Unit, nochmal: () -> Unit) {
+    val ctx = LocalContext.current
+    AlertDialog(
+        onDismissRequest = zu,
+        title = { Text("⚠️ " + tr("${fehler.size} Fehler", "${fehler.size} errors"), fontWeight = FontWeight.Bold) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(fehler) { (a, f) ->
+                    Column(Modifier.fillMaxWidth().background(Farbe.KarteHell, RoundedCornerShape(12.dp)).padding(10.dp)) {
+                        Text("${f.art.symbol} ${a.video.titel}", fontWeight = FontWeight.Bold, color = Farbe.Text, fontSize = 14.sp)
+                        Text(f.text, color = Farbe.EisHell, fontSize = 13.sp)
+                        if (f.roh.isNotEmpty()) Text(f.roh, color = Farbe.Grau, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Row {
+                TextButton(onClick = {
+                    val bericht = buildString {
+                        append("PlaylistLoader ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · yt-dlp ${Lader.version.value} · JS ${if (Lader.jsBereit.value) "ok" else "fehlt"} · Android ${Build.VERSION.SDK_INT}\n")
+                        fehler.forEach { (a, f) -> append("\n• ${a.video.titel} (${a.video.id})\n  ${f.art.name}: ${f.roh}\n") }
+                    }
+                    (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("PlaylistLoader Fehler", bericht))
+                    Toast.makeText(ctx, tr("Kopiert – kannst du mir schicken", "Copied"), Toast.LENGTH_SHORT).show()
+                }) { Text("📋 " + tr("Kopieren", "Copy")) }
+                if (!laeuft) TextButton(onClick = nochmal) { Text("🔁 " + tr("Nochmal", "Retry")) }
+            }
+        },
+        dismissButton = { TextButton(onClick = zu) { Text(tr("Schließen", "Close")) } }
+    )
 }
 
 private fun datum(ms: Long): String = if (ms <= 0) "" else SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY).format(Date(ms))

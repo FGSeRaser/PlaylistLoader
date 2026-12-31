@@ -65,7 +65,7 @@ Files land in **Music/PlaylistLoader** (MP3) or **Movies/PlaylistLoader** (video
 ## 🛠 Build
 
 Every push builds the APK with GitHub Actions and creates a release on `main` (only the 3 newest stay).
-Tech: Kotlin · Jetpack Compose · [yt-dlp](https://github.com/yt-dlp/yt-dlp) + ffmpeg via [youtubedl-android](https://github.com/JunkFood02/youtubedl-android).
+Tech: Kotlin · Jetpack Compose · [yt-dlp](https://github.com/yt-dlp/yt-dlp) + ffmpeg via [youtubedl-android](https://github.com/JunkFood02/youtubedl-android) · [QuickJS-ng](https://github.com/quickjs-ng/quickjs) as JS runtime for YouTube · Media3 player.
 
 ## ⚠️ Note
 

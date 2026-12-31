@@ -1,6 +1,13 @@
-## 📥 PlaylistLoader 2.0 – jetzt mit Hörbuch-Player
+## 📥 PlaylistLoader 2.1 – Hörbuch-Player & zuverlässigere Downloads
 
 **Download:** `PlaylistLoader.apk` unten bei *Assets* → aufs Handy → installieren. Danach meldet sich die App bei neuen Versionen von selbst.
+
+### Neu in 2.1
+- 🧩 **JavaScript-Laufzeit eingebaut (QuickJS)** – YouTube verlangt sie inzwischen, ohne sie scheitern manche Videos mit „403“
+- 🔁 **Automatischer zweiter Durchgang** – was nur kurz schiefging, lädt die App am Ende von selbst nochmal
+- ⏸ **YouTube bremst?** Die App macht automatisch Pause und lädt danach langsamer weiter
+- 🇩🇪 **Fehler auf Deutsch erklärt** – mit „🔎 Alle Fehler ansehen“ und 📋 Kopieren
+- 🔂 Doppelte Videos in der Playlist werden nur einmal geladen
 
 ### Neu in 2.0
 - 🎧 **Eingebauter Hörbuch-Player** – merkt sich in jedem Buch die Stelle, ±30 s, Tempo 0,8×–2×, Stille überspringen, Steuerung auf Sperrbildschirm und über Bluetooth
@@ -16,6 +23,6 @@
 - 🎵 MP3 oder 🎬 Video · 🎨 7 Designs · 🇩🇪 Deutsch / 🇬🇧 English
 
 ---
-**English:** Version 2.0 adds a built-in audiobook player (remembers your spot, speed, sleep timer), a library with stats, "My playlists" with one-tap new-video sync, up to 4 parallel downloads and optional volume normalization.
+**English:** 2.1 bundles a JavaScript runtime (QuickJS) that YouTube now requires, retries failed downloads automatically, pauses when YouTube throttles and explains errors. Version 2.0 added a built-in audiobook player (remembers your spot, speed, sleep timer), a library with stats, "My playlists" with one-tap new-video sync, up to 4 parallel downloads and optional volume normalization.
 
 Von / by **[FGSeRaser](https://github.com/FGSeRaser)**

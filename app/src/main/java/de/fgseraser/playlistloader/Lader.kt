@@ -28,6 +28,11 @@ object Lader {
     val zustand = MutableStateFlow(Zustand.START)
     val version = MutableStateFlow("")
     val meldung = MutableStateFlow("")
+    /** Ist die JS-Laufzeit (QuickJS) dabei? YouTube verlangt sie seit Ende 2025 für viele Videos. */
+    val jsBereit = MutableStateFlow(false)
+
+    /** QuickJS liegt als „libqjs.so“ bei den nativen Bibliotheken der App (nur dort darf Android Programme starten). */
+    fun jsLaufzeit(ctx: Context): File? = File(ctx.applicationInfo.nativeLibraryDir, "libqjs.so").takeIf { it.exists() }
 
     /** Einmal beim Start (Python + yt-dlp + ffmpeg entpacken). Blockiert. */
     @Synchronized
@@ -37,6 +42,7 @@ object Lader {
             YoutubeDL.getInstance().init(ctx)
             FFmpeg.getInstance().init(ctx)
             version.value = YoutubeDL.getInstance().versionName(ctx) ?: ""
+            jsBereit.value = jsLaufzeit(ctx) != null
             zustand.value = Zustand.BEREIT
         } catch (e: Throwable) {
             meldung.value = e.message ?: e.toString()
@@ -77,6 +83,7 @@ object Lader {
                 val t = e.optString("title")
                 val id = e.optString("id")
                 if (id.isEmpty() || t == "[Private video]" || t == "[Deleted video]" || t == "[Privates Video]" || t == "[Gelöschtes Video]") continue
+                if (liste.any { it.id == id }) continue   // doppelt in der Playlist -> nur einmal
                 liste += Video(id, t, i + 1)
             }
         }
@@ -120,6 +127,12 @@ object Lader {
         r.addOption("--no-mtime")
         r.addOption("-o", File(tmp, "${video.id}.%(ext)s").absolutePath)
         r.addOption("--embed-metadata")
+        // JS-Laufzeit für YouTubes Rätsel (ohne sie lehnt YouTube viele Videos mit 403 ab)
+        jsLaufzeit(ctx)?.let { r.addOption("--js-runtimes", "quickjs:${it.absolutePath}") }
+        r.addOption("--remote-components", "ejs:github")
+        r.addOption("--cache-dir", File(ctx.cacheDir, "ytdlp-cache").absolutePath)
+        r.addOption("--retries", "5")
+        r.addOption("--fragment-retries", "5")
         if (format == Format.MP3) {
             r.addOption("-x")
             r.addOption("--audio-format", "mp3")

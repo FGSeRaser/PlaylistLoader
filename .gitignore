@@ -7,3 +7,7 @@ local.properties
 *.keystore
 *.jks
 signing/
+
+# wird in GitHub Actions gebaut (QuickJS)
+app/src/main/jniLibs/
+build-qjs/

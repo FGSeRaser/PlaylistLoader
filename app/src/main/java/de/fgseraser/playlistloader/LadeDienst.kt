@@ -29,7 +29,9 @@ object Warteschlange {
     val uebersprungen = MutableStateFlow(0)
     /** Gleichzeitige Downloads: Platz -> (Name, Prozent). */
     val plaetze = MutableStateFlow<Map<Int, Pair<String, Float>>>(emptyMap())
-    val fehler = MutableStateFlow<List<Pair<Auftrag, String>>>(emptyList())
+    val fehler = MutableStateFlow<List<Pair<Auftrag, Fehler>>>(emptyList())
+    /** YouTube bremst: bis dahin wird nichts Neues gestartet (0 = keine Pause). */
+    val pauseBis = MutableStateFlow(0L)
     val log = MutableStateFlow<List<String>>(emptyList())
 
     @Volatile var auftraege: List<Auftrag> = emptyList()
@@ -40,11 +42,49 @@ object Warteschlange {
     @Volatile var parallel = 2
     @Volatile var stopp = false
     @Volatile var startZeit = 0L
+    /** Wie viele Plätze noch neue Videos anfangen dürfen (sinkt auf 1, wenn YouTube bremst). */
+    @Volatile var aktivePlaetze = 2
+    /** Mindestabstand zwischen zwei Download-Starts – schont das YouTube-Limit (ca. 300 Videos/Stunde). */
+    @Volatile var abstand = 6_000L
+    @Volatile var ytdlpAktualisiert = false
+    private var naechsterStart = 0L
 
     private val zeit = DateTimeFormatter.ofPattern("HH:mm:ss")
     fun log(t: String) {
         val z = "[${LocalTime.now().format(zeit)}] $t"
         log.update { (it + z).takeLast(300) }
+    }
+
+    /** Schläft in kleinen Stücken, damit „Stopp“ sofort wirkt. */
+    fun schlafe(ms: Long) {
+        val ende = System.currentTimeMillis() + ms
+        while (!stopp && System.currentTimeMillis() < ende) Thread.sleep(minOf(500L, maxOf(1L, ende - System.currentTimeMillis())))
+    }
+
+    /** Vor jedem Download: Pause abwarten und den Abstand zum letzten Start einhalten. */
+    fun warteAufFreigabe() {
+        while (!stopp && System.currentTimeMillis() < pauseBis.value) Thread.sleep(500)
+        val warte: Long
+        synchronized(this) {
+            val jetzt = System.currentTimeMillis()
+            val start = maxOf(jetzt, naechsterStart)
+            naechsterStart = start + abstand
+            warte = start - jetzt
+        }
+        if (warte > 0) schlafe(warte)
+    }
+
+    /** YouTube bremst: 3 Minuten Pause, danach nur noch ein Download gleichzeitig und mehr Abstand. */
+    @Synchronized
+    fun bremse() {
+        val bis = System.currentTimeMillis() + 3 * 60_000L
+        if (bis > pauseBis.value + 30_000L) {
+            pauseBis.value = bis
+            log("⏸ " + tr("YouTube bremst – 3 Minuten Pause, danach geht es langsamer automatisch weiter.",
+                "YouTube is throttling – pausing 3 minutes, then continuing slower automatically."))
+        }
+        aktivePlaetze = 1
+        abstand = 15_000L
     }
 
     fun platz(k: Int, name: String?, p: Float = 0f) {
@@ -55,6 +95,7 @@ object Warteschlange {
         if (laeuft.value) return
         auftraege = liste; format = f; hoch = hochwertig; cover = mitCover; stopp = false
         parallel = gleichzeitig.coerceIn(1, LadeDienst.MAX); laut = lautAngleichen
+        aktivePlaetze = parallel; abstand = 6_000L; naechsterStart = 0L; pauseBis.value = 0L; ytdlpAktualisiert = false
         gesamt.value = liste.size; erledigt.value = 0; uebersprungen.value = 0; fehler.value = emptyList()
         plaetze.value = emptyMap()
         val i = Intent(ctx, LadeDienst::class.java)
@@ -126,15 +167,25 @@ class LadeDienst : Service() {
         w.log("⬇️ ${liste.size} " + tr("Videos werden geladen", "videos are downloading") + " (${w.format.name}, $n× " + tr("gleichzeitig", "at once") + ")")
         try {
             if (Lader.zustand.value != Lader.Zustand.BEREIT) Lader.init(applicationContext)
-            val naechster = AtomicInteger(0)
-            val faeden = (0 until n).map { k -> Thread({ arbeiter(k, liste, naechster) }, "playlistloader-$k").apply { start() } }
-            faeden.forEach { it.join() }
+            if (!Lader.jsBereit.value) w.log("⚠️ " + tr("JS-Laufzeit fehlt – manche YouTube-Videos können scheitern.", "JS runtime missing – some YouTube videos may fail."))
+            durchgang(liste, n)
+            // Zweiter Durchgang: alles, was nur vorübergehend scheiterte, nach einer Minute nochmal – einzeln und langsam
+            val nochmal = w.fehler.value.filter { !it.second.art.dauerhaft }.map { it.first }
+            if (nochmal.isNotEmpty() && !w.stopp) {
+                w.log("🔁 " + tr("Zweiter Durchgang für ${nochmal.size} Videos in 1 Minute …", "Second pass for ${nochmal.size} videos in 1 minute …"))
+                w.fehler.update { l -> l.filter { it.second.art.dauerhaft } }
+                w.aktivePlaetze = 1
+                w.abstand = maxOf(w.abstand, 10_000L)
+                w.schlafe(60_000L)
+                if (!w.stopp) durchgang(nochmal, 1)
+            }
         } finally {
             val fertig = w.erledigt.value
             w.log(if (w.stopp) "⏹ " + tr("Gestoppt", "Stopped") + " ($fertig/${w.gesamt.value})"
                 else "🎉 " + tr("Fertig", "Done") + ": $fertig/${w.gesamt.value}" + if (w.fehler.value.isNotEmpty()) " · ⚠️ ${w.fehler.value.size} " + tr("Fehler", "errors") else "")
             w.laeuft.value = false
             w.plaetze.value = emptyMap()
+            w.pauseBis.value = 0L
             try { wach?.release() } catch (_: Exception) {}
             try { wlan?.release() } catch (_: Exception) {}
             fertigMeldung(fertig, w.gesamt.value, w.fehler.value.size)
@@ -143,11 +194,19 @@ class LadeDienst : Service() {
         }
     }
 
+    /** Eine Liste mit [n] Plätzen gleichzeitig abarbeiten. */
+    private fun durchgang(liste: List<Auftrag>, n: Int) {
+        val naechster = AtomicInteger(0)
+        val faeden = (0 until n).map { k -> Thread({ arbeiter(k, liste, naechster) }, "playlistloader-$k").apply { start() } }
+        faeden.forEach { it.join() }
+    }
+
     /** Ein Download-Platz: holt sich das nächste Video, bis alle durch sind. */
     private fun arbeiter(k: Int, liste: List<Auftrag>, naechster: AtomicInteger) {
         val w = Warteschlange
         try {
             while (!w.stopp) {
+                if (k >= w.aktivePlaetze) break          // YouTube bremst -> weniger gleichzeitig
                 val i = naechster.getAndIncrement()
                 if (i >= liste.size) break
                 val a = liste[i]
@@ -160,31 +219,76 @@ class LadeDienst : Service() {
                     w.erledigt.update { it + 1 }
                     continue
                 }
-                var versuch = 0
-                while (!w.stopp) {
-                    versuch++
-                    try {
-                        Lader.ladeEins(this, a.video, w.format, w.hoch, w.cover, w.laut, a.reihe, a.folge, a.dateiname, k, prozess(k)) { p ->
-                            w.platz(k, a.dateiname, p)
-                        }
-                        Geladen.merke(w.format, a.video.id)
-                        w.erledigt.update { it + 1 }
-                        w.log("✅ " + (a.reihe?.let { "$it/" } ?: "") + name)
-                        break
-                    } catch (e: Throwable) {
-                        if (w.stopp) break
-                        val text = (e.message ?: e.toString()).lines().lastOrNull { it.isNotBlank() }?.take(160) ?: "?"
-                        if (versuch < 2) { w.log("🔁 ${a.video.titel}: $text"); Thread.sleep(3000); continue }
-                        w.fehler.update { it + (a to text) }
-                        w.log("⚠️ ${a.video.titel}: $text")
-                        break
-                    }
+                val f: Fehler? = ladeMitVersuchen(k, a)
+                if (f == null) {
+                    Geladen.merke(w.format, a.video.id)
+                    w.erledigt.update { it + 1 }
+                    w.log("✅ " + (a.reihe?.let { "$it/" } ?: "") + name)
+                } else if (f.art != Art.GESTOPPT) {
+                    val paar: Pair<Auftrag, Fehler> = Pair(a, f)
+                    w.fehler.update { l -> l.filter { it.first.video.id != a.video.id } + listOf(paar) }
+                    w.log("${f.art.symbol} ${a.video.titel}: ${f.roh.take(140)}")
                 }
                 zeige()
             }
         } finally {
             w.platz(k, null)
         }
+    }
+
+    /**
+     * Ein Video mit mehreren Versuchen laden. null = geklappt.
+     * Bremst YouTube -> Pause; Umwandeln scheitert -> ohne Cover/Angleichung; YouTube geändert -> yt-dlp-Update.
+     */
+    private fun ladeMitVersuchen(k: Int, a: Auftrag): Fehler? {
+        val w = Warteschlange
+        var cover = w.cover
+        var laut = w.laut
+        var versuch = 0
+        var bremsen = 0
+        var letzter: Fehler? = null
+        while (!w.stopp) {
+            w.warteAufFreigabe()
+            if (w.stopp) break
+            versuch++
+            try {
+                Lader.ladeEins(this, a.video, w.format, w.hoch, cover, laut, a.reihe, a.folge, a.dateiname, k, prozess(k)) { p ->
+                    w.platz(k, a.dateiname, p)
+                }
+                return null
+            } catch (e: Throwable) {
+                if (w.stopp) break
+                val f = Fehlerbild.erkenne(e.message ?: e.toString())
+                letzter = f
+                if (f.art.dauerhaft) return f
+                w.log("🔁 ${f.art.symbol} ${a.video.titel}: ${f.roh.take(120)}")
+                when (f.art) {
+                    Art.BREMSE -> {
+                        bremsen++
+                        if (bremsen > 3) return f
+                        w.bremse()
+                        versuch--          // eine Bremse zählt nicht als Fehlversuch
+                        continue
+                    }
+                    Art.VERALTET -> aktualisiereEinmal()
+                    Art.UMWANDELN -> { cover = false; laut = false }
+                    else -> {}
+                }
+                if (versuch >= 3) return f
+                w.schlafe(if (versuch == 1) 5_000L else 20_000L)
+            }
+        }
+        return if (w.stopp) Fehler(Art.GESTOPPT, "") else letzter
+    }
+
+    /** yt-dlp höchstens einmal pro Durchlauf aktualisieren (hilft, wenn YouTube etwas geändert hat). */
+    private fun aktualisiereEinmal() {
+        val w = Warteschlange
+        synchronized(w) {
+            if (w.ytdlpAktualisiert) return
+            w.ytdlpAktualisiert = true
+        }
+        w.log("🛠 " + Lader.aktualisiere(applicationContext))
     }
 
     private fun kanal() {
