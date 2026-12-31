@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ordner mit Play-Symbol und Pfeil nach unten – FGSeRaser -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#33FFFFFF" android:pathData="M30,38 h18 l5,6 h25 a3,3 0 0 1 3,3 v27 a3,3 0 0 1 -3,3 h-48 a3,3 0 0 1 -3,-3 v-33 a3,3 0 0 1 3,-3 z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M46,50 L62,59 L46,68 Z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="4" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M70,52 v16 M64,62 l6,6 l6,-6" />
+</vector>
